@@ -1,40 +1,53 @@
 import { useEffect, useState } from 'react'
 import TaskEditor from './TaskEditor.jsx'
-import { createTask, deleteTask, loadBoard, statuses, updateTask } from './taskStore.js'
+import TaskList from './TaskList.jsx'
+import TaskReadError from './TaskReadError.jsx'
+import { createTask, deleteTask, liveTaskLimit, loadMembers, priorities, statuses, updateTask, watchTasks } from './taskStore.js'
 
 function describeError(error) {
   if (error.code === 'permission-denied') return 'Firestore denied access. Check your role, assignment, and the deployed rules.'
   if (error.code === 'unavailable') return 'Firestore is unavailable. Check your connection and try again.'
-  if (error.code === 'not-found') return 'This task no longer exists. Refresh the board.'
+  if (error.code === 'not-found') return 'This task no longer exists.'
   return error.code ? `Firestore returned ${error.code}.` : 'Please try again.'
 }
 
 export default function TaskBoard({ db, uid, role }) {
-  const [board, setBoard] = useState(null)
-  const [loadVersion, setLoadVersion] = useState(0)
-  const [loadError, setLoadError] = useState('')
+  const [members, setMembers] = useState(null)
+  const [directoryError, setDirectoryError] = useState(null)
+  const [directoryRetry, setDirectoryRetry] = useState(0)
+  const [filters, setFilters] = useState({ status: '', priority: '' })
+  const [view, setView] = useState('board')
+  const [subscription, setSubscription] = useState(null)
+  const [listenerRetry, setListenerRetry] = useState(0)
   const [writeError, setWriteError] = useState('')
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const [editor, setEditor] = useState(null)
   const admin = role === 'admin'
+  const live = subscription?.filters === filters ? subscription : null
 
   useEffect(() => {
     let active = true
-    loadBoard(db).then(
-      (data) => { if (active) setBoard(data) },
-      (error) => { if (active) setLoadError(`Could not load the board. ${describeError(error)}`) },
+    loadMembers(db).then(
+      (data) => { if (active) setMembers(data) },
+      (error) => { if (active) setDirectoryError(error) },
     )
     return () => { active = false }
-  }, [db, loadVersion])
+  }, [db, directoryRetry])
 
-  function refresh() {
-    setBoard(null)
-    setEditor(null)
-    setLoadError('')
-    setWriteError('')
-    setNotice('')
-    setLoadVersion(version => version + 1)
+  useEffect(() => {
+    if (view !== 'board') return
+
+    // Firestore sends the initial result and each change until we unsubscribe.
+    return watchTasks(db, filters,
+      result => setSubscription({ ...result, filters }),
+      error => setSubscription({ error, filters }),
+    )
+  }, [db, filters, view, listenerRetry])
+
+  function changeView(nextView) {
+    setSubscription(null)
+    setView(nextView)
   }
 
   async function commit(write, message) {
@@ -51,22 +64,13 @@ export default function TaskBoard({ db, uid, role }) {
     }
   }
 
-  async function patchTask(id, fields) {
-    await updateTask(db, id, fields)
-    setBoard(previous => ({
-      ...previous,
-      tasks: previous.tasks.map(task => task.id === id ? { ...task, ...fields } : task),
-    }))
-  }
-
   function saveTask(fields) {
     if (!admin || busy || !editor) return
     void commit(async () => {
       if (editor.task) {
-        await patchTask(editor.task.id, fields)
+        await updateTask(db, editor.task.id, fields)
       } else {
-        const task = await createTask(db, fields, uid)
-        setBoard(previous => ({ ...previous, tasks: [...previous.tasks, task] }))
+        await createTask(db, fields, uid)
       }
       setEditor(null)
     }, editor.task ? 'Task updated.' : 'Task created.')
@@ -74,14 +78,13 @@ export default function TaskBoard({ db, uid, role }) {
 
   function changeStatus(task, status) {
     if (busy || (!admin && task.assignedTo !== uid) || !statuses.some(option => option.value === status)) return
-    void commit(() => patchTask(task.id, { status }), 'Task status updated.')
+    void commit(() => updateTask(db, task.id, { status }), 'Task status updated.')
   }
 
   function removeTask(task) {
     if (!admin || busy || !window.confirm(`Delete “${task.title}”?`)) return
     void commit(async () => {
       await deleteTask(db, task.id)
-      setBoard(previous => ({ ...previous, tasks: previous.tasks.filter(item => item.id !== task.id) }))
       if (editor?.task?.id === task.id) setEditor(null)
     }, 'Task deleted.')
   }
@@ -89,34 +92,66 @@ export default function TaskBoard({ db, uid, role }) {
   return (
     <div className="task-board">
       <div className="task-toolbar">
-        <h3>Task board</h3>
+        <h3>Tasks</h3>
         <div className="task-actions">
-          <button type="button" className="secondary-button" disabled={busy || (!board && !loadError)} onClick={refresh}>
-            Refresh board
-          </button>
-          {admin && board && !editor && (
+          <button type="button" className={view === 'board' ? undefined : 'secondary-button'}
+            aria-pressed={view === 'board'} disabled={busy || !!editor}
+            onClick={() => { if (view !== 'board') changeView('board') }}>Live board</button>
+          <button type="button" className={view === 'list' ? undefined : 'secondary-button'}
+            aria-pressed={view === 'list'} disabled={busy || !!editor}
+            onClick={() => { if (view !== 'list') changeView('list') }}>Task list</button>
+          {view === 'board' && admin && members && !editor && (
             <button type="button" disabled={busy} onClick={() => setEditor({})}>Add task</button>
           )}
         </div>
       </div>
-      {loadError && <p role="alert">{loadError}</p>}
-      {!board && !loadError && <p role="status">Loading tasks and members…</p>}
+      <div className="task-filters">
+        <label>
+          Status filter
+          <select value={filters.status} onChange={event => setFilters({ ...filters, status: event.target.value })}>
+            <option value="">All statuses</option>
+            {statuses.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+          </select>
+        </label>
+        <label>
+          Priority filter
+          <select value={filters.priority} onChange={event => setFilters({ ...filters, priority: event.target.value })}>
+            <option value="">All priorities</option>
+            {priorities.map(priority => <option key={priority} value={priority}>{priority}</option>)}
+          </select>
+        </label>
+      </div>
+      {directoryError && <TaskReadError error={directoryError} onRetry={() => {
+        setDirectoryError(null)
+        setDirectoryRetry(version => version + 1)
+      }}>Could not load workspace members.</TaskReadError>}
+      {!members && !directoryError && <p role="status">Loading workspace members…</p>}
       {writeError && <p role="alert">{writeError}</p>}
       {(busy || notice) && <p role="status">{busy ? 'Saving to Firestore…' : notice}</p>}
-      {admin && board && editor && (
+      {admin && members && editor && (
         <TaskEditor
           key={editor.task?.id || 'new'}
           task={editor.task}
-          members={board.members}
+          members={members}
           busy={busy}
           onSave={saveTask}
           onCancel={() => { setEditor(null); setWriteError('') }}
         />
       )}
-      {board && (
+      {view === 'list' && members && <TaskList key={`${filters.status}:${filters.priority}`} db={db} filters={filters} members={members} />}
+      {view === 'board' && !live && <p role="status">Connecting to the live board…</p>}
+      {view === 'board' && live?.error && <TaskReadError error={live.error} onRetry={() => {
+        setSubscription(null)
+        setListenerRetry(version => version + 1)
+      }}>Could not listen for task changes.</TaskReadError>}
+      {view === 'board' && live?.fromCache && <p role="status">Showing cached results while waiting for Firestore.</p>}
+      {view === 'board' && live?.tasks?.length === liveTaskLimit && (
+        <p>Showing the {liveTaskLimit} most recently updated matching tasks. Open Task list to see more.</p>
+      )}
+      {view === 'board' && live?.tasks && members && (
         <div className="task-columns">
           {statuses.map(({ value, label }) => {
-            const tasks = board.tasks.filter(task => task.status === value)
+            const tasks = live.tasks.filter(task => task.status === value)
             return (
               <section key={value} className="task-column" aria-label={label}>
                 <h4>{label} <span>{tasks.length}</span></h4>
@@ -125,7 +160,7 @@ export default function TaskBoard({ db, uid, role }) {
                   <article key={task.id} className="task-card">
                     <h5>{task.title}</h5>
                     {task.description && <p className="task-description">{task.description}</p>}
-                    <p className="task-meta">{board.members.get(task.assignedTo) || 'Former member'} · {task.priority} priority</p>
+                    <p className="task-meta">{members.get(task.assignedTo) || 'Former member'} · {task.priority} priority</p>
                     {(admin || task.assignedTo === uid) && (
                       <label className="task-status">
                         Status

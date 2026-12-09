@@ -64,7 +64,7 @@ Use the same Firebase project you created in Milestone 01. Your Google account s
 
 1. Open `/board` as admin A and select **Add task**. Choose a workspace member as the assignee. A new task starts in **To do**. Move it with its **Status** dropdown. Try **Edit** to change its title, priority, or assignee and **Delete** to remove a temporary task.
 2. Use the admin UI to create the four sample tasks below. Use separate browser profiles for A and B so you can compare the same board as two users.
-3. As B, use **Refresh board** to fetch new work. B can move only B's assigned tasks. Test a title change or a status change on A's task directly with the client SDK or Rules Playground and expect `permission-denied`. Sign in as C, with no membership document, and confirm that `/board` shows **Access pending**.
+3. As B, open **Live board**. B can move only B's assigned tasks. Test a title change or a status change on A's task directly with the client SDK or Rules Playground and expect `permission-denied`. Sign in as C, with no membership document, and confirm that `/board` shows **Access pending**.
 
 | Task | Assignee | Priority | Status |
 | --- | --- | --- | --- |
@@ -73,9 +73,21 @@ Use the same Firebase project you created in Milestone 01. Your Google account s
 | Test access rules | B | High | To do |
 | Write README | A | Low | To do |
 
-`taskStore.js` reads the task collection and member directory with `getDocsFromServer()`. It maps each member's UID to a display name. `addDoc()` creates the task ID, `updateDoc()` sends the changed fields, and `deleteDoc()` removes the task. `serverTimestamp()` supplies the times checked by the rules. A status change sends only `status` and `updatedAt`. [Read Firestore data](https://firebase.google.com/docs/firestore/query-data/get-data) · [Write Firestore data](https://firebase.google.com/docs/firestore/manage-data/add-data)
+`taskStore.js` loads the member directory with `getDocsFromServer()` and maps member UIDs to names. `addDoc()` creates the task ID, `updateDoc()` sends the changed fields, and `deleteDoc()` removes the task. `serverTimestamp()` supplies the times checked by the rules. A status change sends only `status` and `updatedAt`. [Read Firestore data](https://firebase.google.com/docs/firestore/query-data/get-data) · [Write Firestore data](https://firebase.google.com/docs/firestore/manage-data/add-data)
 
-Your own changes appear after Firestore confirms the write. For changes made in another browser, use **Refresh board**. Milestone 06 uses `onSnapshot()` for the task board so Firestore sends both the initial result and later changes. [Firestore listeners](https://firebase.google.com/docs/firestore/query-data/listen)
+## Milestone 06 Queries indexes and a live board
+
+1. Open **Live board** as A and B in separate browser profiles. As A, move a task between statuses. Watch it move in B's browser without refreshing. Both accounts need their membership documents and the published Milestone 04 rules.
+2. Pick **To do** and **high** in the filters. Check that only matching tasks appear. Move one to **Done** in the other browser and watch it disappear from the filtered view.
+3. With more than 10 tasks, open **Task list** and try **Next** and **Previous**. Change a filter and check that the list goes back to page 1. If other users are editing tasks, **Refresh list** restarts at page 1 with the latest order.
+
+`taskStore.js` builds one Firestore query for both views. `where()` adds the selected equality filters. `orderBy('updatedAt', 'desc')` puts recently updated tasks first. `documentId()` breaks ties when two timestamps match. `limit(50)` bounds the live results, and the board shows a notice when it reaches that limit. [Sort and limit queries](https://firebase.google.com/docs/firestore/query-data/order-limit-data)
+
+`TaskBoard.jsx` calls `onSnapshot()` inside a React effect. Firestore sends the initial result, then sends new snapshots as tasks move within, enter, or leave that query. The effect returns Firestore's unsubscribe function. React runs it when filters change, when you switch to the list, and when the board unmounts, such as on sign-out. The listener supplies the board's task state after writes as well. [Firestore listeners](https://firebase.google.com/docs/firestore/query-data/listen)
+
+`TaskList.jsx` reads 10 tasks at a time and stores the last Firestore document snapshot as the cursor for `startAfter()`. Previous uses the earlier cursor, and the ordering can shift between reads as tasks are edited. [Firestore query cursors](https://firebase.google.com/docs/firestore/query-data/query-cursors)
+
+From the repository root, `firebase deploy --only firestore:indexes --project taskhub-lite-v2` applies the three task indexes in [firestore.indexes.json](../firestore.indexes.json). The combinations cover status, priority, and both filters together, each with the newest-updated sort. Firestore appends the document ID in descending order because `updatedAt` is descending. If a query asks for a missing index, open the link in the app's error and retry after the index is ready. [Manage Firestore indexes](https://firebase.google.com/docs/firestore/query-data/indexing) · [Index ordering](https://firebase.google.com/docs/firestore/query-data/index-overview)
 
 ## How the files fit together
 
@@ -95,4 +107,4 @@ The `.jsx` files are JavaScript files that include React's HTML-like markup. The
 
 ## Where realtime comes in
 
-The setup button uses `getDocFromServer()` for a one-time request. The membership gate uses `onSnapshot()` to receive the current membership and future changes. After the rules are in place, an admin can approve a waiting user and that user's screen will update without a refresh. The board will later use the same listener pattern for changes to tasks. For online presence, the workbook uses the separate Firebase Realtime Database service and its `onDisconnect()` feature. [Firestore listeners](https://firebase.google.com/docs/firestore/query-data/listen) · [Realtime Database presence](https://firebase.google.com/docs/database/web/offline-capabilities)
+The setup check uses `getDocFromServer()` for a one-time request. The membership gate watches one document with `onSnapshot()`. The live task board watches a whole query with the same method. For online presence, the workbook uses the separate Firebase Realtime Database service and its `onDisconnect()` feature. [Firestore listeners](https://firebase.google.com/docs/firestore/query-data/listen) · [Realtime Database presence](https://firebase.google.com/docs/database/web/offline-capabilities)

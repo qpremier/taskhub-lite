@@ -1,5 +1,6 @@
 import {
-  addDoc, collection, deleteDoc, doc, getDocsFromServer, serverTimestamp, updateDoc,
+  addDoc, collection, deleteDoc, doc, documentId, getDocsFromServer, limit,
+  onSnapshot, orderBy, query, serverTimestamp, startAfter, updateDoc, where,
 } from 'firebase/firestore'
 
 export const statuses = [
@@ -10,26 +11,44 @@ export const statuses = [
 
 export const priorities = ['low', 'medium', 'high']
 
-export async function loadBoard(db) {
-  const [tasks, users] = await Promise.all([
-    getDocsFromServer(collection(db, 'tasks')),
-    getDocsFromServer(collection(db, 'users')),
-  ])
+export const liveTaskLimit = 50
+export const taskPageSize = 10
 
-  return {
-    tasks: tasks.docs.map(snapshot => ({ ...snapshot.data(), id: snapshot.id })),
-    members: new Map(users.docs.map(snapshot => [
-      snapshot.id, snapshot.data().displayName || snapshot.id,
-    ])),
-  }
+function taskQuery(db, { status, priority }, pageSize, cursor) {
+  const constraints = []
+  if (status) constraints.push(where('status', '==', status))
+  if (priority) constraints.push(where('priority', '==', priority))
+  constraints.push(orderBy('updatedAt', 'desc'), orderBy(documentId(), 'desc'))
+  if (cursor) constraints.push(startAfter(cursor))
+  constraints.push(limit(pageSize))
+  return query(collection(db, 'tasks'), ...constraints)
+}
+
+function readTasks(snapshot) {
+  return snapshot.docs.map(document => ({ ...document.data(), id: document.id }))
+}
+
+export function watchTasks(db, filters, onTasks, onError) {
+  return onSnapshot(taskQuery(db, filters, liveTaskLimit), { includeMetadataChanges: true }, snapshot => {
+    onTasks({ tasks: readTasks(snapshot), fromCache: snapshot.metadata.fromCache })
+  }, onError)
+}
+
+export async function loadTaskPage(db, filters, cursor) {
+  const snapshot = await getDocsFromServer(taskQuery(db, filters, taskPageSize, cursor))
+  return { tasks: readTasks(snapshot), last: snapshot.docs.at(-1) }
+}
+
+export async function loadMembers(db) {
+  const users = await getDocsFromServer(collection(db, 'users'))
+  return new Map(users.docs.map(snapshot => [snapshot.id, snapshot.data().displayName || snapshot.id]))
 }
 
 export async function createTask(db, fields, uid) {
   const task = { ...fields, status: 'todo', createdBy: uid }
-  const reference = await addDoc(collection(db, 'tasks'), {
+  return addDoc(collection(db, 'tasks'), {
     ...task, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
   })
-  return { ...task, id: reference.id }
 }
 
 export function updateTask(db, id, fields) {
