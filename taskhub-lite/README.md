@@ -73,7 +73,7 @@ Use the same Firebase project you created in Milestone 01. Your Google account s
 | Test access rules | B | High | To do |
 | Write README | A | Low | To do |
 
-`taskStore.js` loads the member directory with `getDocsFromServer()` and maps member UIDs to names. `addDoc()` creates the task ID, `updateDoc()` sends the changed fields, and `deleteDoc()` removes the task. `serverTimestamp()` supplies the times checked by the rules. A status change sends only `status` and `updatedAt`. [Read Firestore data](https://firebase.google.com/docs/firestore/query-data/get-data) · [Write Firestore data](https://firebase.google.com/docs/firestore/manage-data/add-data)
+`members.js` loads the member directory with `getDocsFromServer()` and maps member UIDs to names. In `taskStore.js`, `addDoc()` creates the task ID, `updateDoc()` sends the changed fields, and `deleteDoc()` removes the task. `serverTimestamp()` supplies the times checked by the rules. A status change sends only `status` and `updatedAt`. [Read Firestore data](https://firebase.google.com/docs/firestore/query-data/get-data) · [Write Firestore data](https://firebase.google.com/docs/firestore/manage-data/add-data)
 
 ## Milestone 06 Queries indexes and a live board
 
@@ -89,6 +89,16 @@ Use the same Firebase project you created in Milestone 01. Your Google account s
 
 From the repository root, `firebase deploy --only firestore:indexes --project taskhub-lite-v2` applies the three task indexes in [firestore.indexes.json](../firestore.indexes.json). The combinations cover status, priority, and both filters together, each with the newest-updated sort. Firestore appends the document ID in descending order because `updatedAt` is descending. If a query asks for a missing index, open the link in the app's error and retry after the index is ready. [Manage Firestore indexes](https://firebase.google.com/docs/firestore/query-data/indexing) · [Index ordering](https://firebase.google.com/docs/firestore/query-data/index-overview)
 
+## Milestone 07 Real-time team chat
+
+Open **Team chat** (`/chat`) as A and B in separate browser profiles. Send `Can you test the board?` as A and reply `Testing now` as B. Each message should appear in the other browser without a refresh. Switch to **Workspace** and back, and confirm each message still appears once. Sign in as C to check that chat shows **Access pending** without loading messages. Try an empty message or one over 1,000 characters to see how the form limits input.
+
+The existing Milestone 04 rules already cover `messages/{messageId}`. Firestore checks that the client is a member, the `senderId` is the signed-in user's UID, and `createdAt` matches server time. The rules reject message edits and deletes. To test the server checks, use the Firebase Rules Playground as B and simulate creating a message with A's UID or updating an existing message. Both should be denied. [Test Firestore Security Rules](https://firebase.google.com/docs/firestore/security/get-started)
+
+`chatStore.js` watches the newest 30 documents using `orderBy('createdAt', 'desc')` and `limit(30)`. It reverses each result so the oldest message in that window appears first. `TeamChat.jsx` starts the listener in a React effect and unsubscribes when you leave the route or sign out. The chat starts with fresh state when the signed-in UID changes. [Firestore listeners](https://firebase.google.com/docs/firestore/query-data/listen)
+
+The send form trims the text and saves `text`, `senderId`, and `createdAt` using `addDoc()` and `serverTimestamp()`. Firestore can show the sender's local write in a snapshot before the server acknowledges it. A pending message shows **Sending…** until Firestore resolves the timestamp. The receiving browser gets the message after the write reaches Firestore. [Events for local writes](https://firebase.google.com/docs/firestore/query-data/listen#events_for_local_changes)
+
 ## How the files fit together
 
 | Path | Purpose |
@@ -97,8 +107,11 @@ From the repository root, `firebase deploy --only firestore:indexes --project ta
 | `src/App.jsx` | Loads Firebase, defines the routes, and provides sign-out. |
 | `src/lib/firebase.js` | Reads and validates the settings, calls `initializeApp()`, then exports `app`, `auth`, and `db` for the rest of the app to share. |
 | `src/auth/AuthProvider.jsx` | Tracks the Firebase Auth session and listens for changes to the signed-in user's membership. |
+| `src/auth/WorkspaceGate.jsx` | Checks membership before mounting the board or chat. |
 | `src/pages/` | Contains the sign-in forms, workspace gate, and the original Firebase setup check. |
 | `src/features/tasks/` | Contains the task board, admin editor, and Firestore reads and writes. |
+| `src/features/chat/` | Contains the message history, send form, and chat listener. |
+| `src/lib/members.js` | Loads the directory used to display members' names on the board and in chat. |
 | `src/features/presence/` | Reserved for presence logic. |
 | `.env.example`, `.env.local`, `.gitignore` | The reusable settings template, your local copy, and the rule that keeps your local copy out of Git. |
 | `package.json` and `package-lock.json` | Describe the dependencies and record the exact versions resolved by npm. The `firebase` SDK runs in the app, `react-router-dom` supports later navigation, and `firebase-tools` runs in the terminal. |

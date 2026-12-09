@@ -5,6 +5,7 @@ import AuthProvider from './auth/AuthProvider.jsx'
 import { useAuth } from './auth/useAuth.js'
 import AuthForm from './pages/AuthForm.jsx'
 import Board from './pages/Board.jsx'
+import Chat from './pages/Chat.jsx'
 import Setup from './pages/Setup.jsx'
 
 function SignOutButton() {
@@ -63,6 +64,7 @@ function App() {
           <AuthProvider client={client}>
             <nav aria-label="Main navigation">
               <Link to="/board">Workspace</Link>
+              <Link to="/chat">Team chat</Link>
               <Link to="/setup">Firebase setup</Link>
               <SignOutButton />
             </nav>
@@ -70,6 +72,7 @@ function App() {
               <Route path="/login" element={<AuthForm key="login" />} />
               <Route path="/register" element={<AuthForm key="register" register />} />
               <Route path="/board" element={<Board db={client.db} />} />
+              <Route path="/chat" element={<Chat db={client.db} />} />
               <Route path="/setup" element={<Setup client={client} />} />
               <Route path="*" element={<Navigate to="/board" replace />} />
             </Routes>

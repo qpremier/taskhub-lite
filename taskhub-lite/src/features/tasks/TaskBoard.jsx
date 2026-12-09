@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import TaskEditor from './TaskEditor.jsx'
 import TaskList from './TaskList.jsx'
 import TaskReadError from './TaskReadError.jsx'
-import { createTask, deleteTask, liveTaskLimit, loadMembers, priorities, statuses, updateTask, watchTasks } from './taskStore.js'
+import { loadMembers } from '../../lib/members.js'
+import { createTask, deleteTask, liveTaskLimit, priorities, statuses, updateTask, watchTasks } from './taskStore.js'
 
 function describeError(error) {
   if (error.code === 'permission-denied') return 'Firestore denied access. Check your role, assignment, and the deployed rules.'

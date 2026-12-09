@@ -39,11 +39,6 @@ export async function loadTaskPage(db, filters, cursor) {
   return { tasks: readTasks(snapshot), last: snapshot.docs.at(-1) }
 }
 
-export async function loadMembers(db) {
-  const users = await getDocsFromServer(collection(db, 'users'))
-  return new Map(users.docs.map(snapshot => [snapshot.id, snapshot.data().displayName || snapshot.id]))
-}
-
 export async function createTask(db, fields, uid) {
   const task = { ...fields, status: 'todo', createdBy: uid }
   return addDoc(collection(db, 'tasks'), {
