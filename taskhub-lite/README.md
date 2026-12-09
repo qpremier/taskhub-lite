@@ -58,6 +58,25 @@ Use the same Firebase project you created in Milestone 01. Your Google account s
 2. `AuthProvider.jsx` uses `onAuthStateChanged()` to learn when Firebase has restored a session or a user signs in or out. For a signed-in user, it starts a Firestore `onSnapshot()` listener on that user's `users/{uid}` document. It waits for a server snapshot before granting app access and stops the previous listener on sign-out or account changes. [Firebase Auth setup](https://firebase.google.com/docs/auth/web/start) · [Firestore listeners](https://firebase.google.com/docs/firestore/query-data/listen)
 3. `Board.jsx` uses those results to show the right screen. Authentication tells us **who signed in**. The membership document tells us **whether they belong to this workspace**. Firestore Security Rules enforce access on the server.
 
+## Milestone 05 Task CRUD and roles
+
+`taskhub-lite/.env.local` selects the app's Firebase project. The root `.firebaserc` selects the default Firebase CLI project. Both local `firestore.rules` files contain the Milestone 04 rules so the root and app deployment configurations agree.
+
+1. Open `/board` as admin A and select **Add task**. Choose a workspace member as the assignee. A new task starts in **To do**. Move it with its **Status** dropdown. Try **Edit** to change its title, priority, or assignee and **Delete** to remove a temporary task.
+2. Use the admin UI to create the four sample tasks below. Use separate browser profiles for A and B so you can compare the same board as two users.
+3. As B, use **Refresh board** to fetch new work. B can move only B's assigned tasks. Test a title change or a status change on A's task directly with the client SDK or Rules Playground and expect `permission-denied`. Sign in as C, with no membership document, and confirm that `/board` shows **Access pending**.
+
+| Task | Assignee | Priority | Status |
+| --- | --- | --- | --- |
+| Build login screen | A | High | Done |
+| Build chat | B | Medium | In progress |
+| Test access rules | B | High | To do |
+| Write README | A | Low | To do |
+
+`taskStore.js` reads the task collection and member directory with `getDocsFromServer()`. It maps each member's UID to a display name. `addDoc()` creates the task ID, `updateDoc()` sends the changed fields, and `deleteDoc()` removes the task. `serverTimestamp()` supplies the times checked by the rules. A status change sends only `status` and `updatedAt`. [Read Firestore data](https://firebase.google.com/docs/firestore/query-data/get-data) · [Write Firestore data](https://firebase.google.com/docs/firestore/manage-data/add-data)
+
+Your own changes appear after Firestore confirms the write. For changes made in another browser, use **Refresh board**. Milestone 06 uses `onSnapshot()` for the task board so Firestore sends both the initial result and later changes. [Firestore listeners](https://firebase.google.com/docs/firestore/query-data/listen)
+
 ## How the files fit together
 
 | Path | Purpose |
@@ -67,7 +86,8 @@ Use the same Firebase project you created in Milestone 01. Your Google account s
 | `src/lib/firebase.js` | Reads and validates the settings, calls `initializeApp()`, then exports `app`, `auth`, and `db` for the rest of the app to share. |
 | `src/auth/AuthProvider.jsx` | Tracks the Firebase Auth session and listens for changes to the signed-in user's membership. |
 | `src/pages/` | Contains the sign-in forms, workspace gate, and the original Firebase setup check. |
-| `src/features/tasks/` and `src/features/presence/` | Reserved for task and presence logic. |
+| `src/features/tasks/` | Contains the task board, admin editor, and Firestore reads and writes. |
+| `src/features/presence/` | Reserved for presence logic. |
 | `.env.example`, `.env.local`, `.gitignore` | The reusable settings template, your local copy, and the rule that keeps your local copy out of Git. |
 | `package.json` and `package-lock.json` | Describe the dependencies and record the exact versions resolved by npm. The `firebase` SDK runs in the app, `react-router-dom` supports later navigation, and `firebase-tools` runs in the terminal. |
 

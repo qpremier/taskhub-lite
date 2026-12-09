@@ -69,7 +69,7 @@ function App() {
             <Routes>
               <Route path="/login" element={<AuthForm key="login" />} />
               <Route path="/register" element={<AuthForm key="register" register />} />
-              <Route path="/board" element={<Board />} />
+              <Route path="/board" element={<Board db={client.db} />} />
               <Route path="/setup" element={<Setup client={client} />} />
               <Route path="*" element={<Navigate to="/board" replace />} />
             </Routes>

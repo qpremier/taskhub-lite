@@ -1,7 +1,8 @@
 import { Navigate } from 'react-router-dom'
 import { useAuth } from '../auth/useAuth.js'
+import TaskBoard from '../features/tasks/TaskBoard.jsx'
 
-export default function Board() {
+export default function Board({ db }) {
   const { user, status, profile, errorCode } = useAuth()
 
   if (status === 'loading-auth') return <p role="status">Checking your session…</p>
@@ -17,12 +18,15 @@ export default function Board() {
         <div role="alert">
           <p>Workspace access could not be verified ({errorCode}).</p>
           {errorCode === 'permission-denied' && (
-            <p>Sign-in succeeded. This denial is expected with the Milestone 01 rules. Milestone 04 allows signed-in users to read their own membership records.</p>
+            <p>Sign-in succeeded. Check that the Milestone 04 rules are published in the Firebase project used by this app.</p>
           )}
         </div>
       )}
       {status === 'approved' && (
-        <p>Workspace access granted to <strong>{profile.displayName || user.email || user.uid}</strong> ({profile.role}).</p>
+        <>
+          <p>Workspace access granted to <strong>{profile.displayName || user.email || user.uid}</strong> ({profile.role}).</p>
+          <TaskBoard key={user.uid + ':' + profile.role} db={db} uid={user.uid} role={profile.role} />
+        </>
       )}
     </section>
   )

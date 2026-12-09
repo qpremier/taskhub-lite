@@ -99,3 +99,120 @@ input {
 [role='alert'] {
   color: #9b2525;
 }
+
+main:has(.task-board) {
+  max-width: 72rem;
+}
+
+.task-board {
+  border-top: 1px solid #cbd5e1;
+  padding-top: 1rem;
+}
+
+.task-toolbar,
+.task-actions,
+.task-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.task-toolbar {
+  justify-content: space-between;
+  margin-bottom: 1rem;
+}
+
+.task-toolbar h3,
+.task-editor h3,
+.task-column h4,
+.task-card h5 {
+  margin: 0;
+}
+
+.task-editor fieldset {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.task-board select,
+.task-board textarea {
+  max-width: 100%;
+  min-width: 0;
+  padding: 0.5em;
+  font: inherit;
+  color: inherit;
+  background: white;
+  border: 1px solid #64748b;
+  border-radius: 0.4rem;
+}
+
+.task-columns {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.task-column {
+  padding: 0.75rem;
+  background: #f3f6fb;
+}
+
+.task-column h4 span {
+  margin-left: 0.35rem;
+  color: #52647b;
+  font-weight: 500;
+}
+
+.task-card {
+  margin-top: 0.65rem;
+  padding: 0.75rem;
+  background: white;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.5rem;
+}
+
+.task-card h5 {
+  font-size: 1rem;
+}
+
+.task-card p {
+  margin: 0.4rem 0;
+}
+
+.task-description {
+  white-space: pre-wrap;
+}
+
+.task-meta,
+.task-empty,
+.task-status {
+  color: #52647b;
+  font-size: 0.875rem;
+}
+
+.task-status {
+  margin: 0.65rem 0;
+}
+
+.secondary-button {
+  color: #174ca2;
+  background: white;
+  border-color: #a4b8d4;
+}
+
+.delete-button {
+  color: #9b2525;
+  background: white;
+  border-color: #d2a7a7;
+}
+
+@media (max-width: 44rem) {
+  .task-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
