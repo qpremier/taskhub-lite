@@ -7,6 +7,8 @@ export default defineConfig({
   build: {
     rolldownOptions: {
       output: {
+        // Initialize shared Firebase modules before the Firestore and RTDB chunks use them.
+        strictExecutionOrder: true,
         codeSplitting: {
           groups: [
             {

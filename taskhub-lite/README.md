@@ -138,6 +138,30 @@ Use the local Vite app with your existing Firebase project. The offline lab is o
 - `taskStore.js` reads `fromCache` and `hasPendingWrites` from Firestore snapshots. `TaskBoard.jsx` lets the listener display the local change immediately and attaches an error handler to the write promise. The promise waits for Firestore to answer. When the backend acknowledges the write, the snapshot metadata updates and the pending indicator clears. [Firestore listeners and local writes](https://firebase.google.com/docs/firestore/query-data/listen#events_for_local_changes)
 - `AuthProvider.jsx` keeps an already-verified session open when Firestore switches to cache. A fresh page load waits for server verification unless you opted into the read-only cache preview in the development lab. The server evaluates Security Rules when a queued write reaches it. When two accepted writes change the same field, the last write wins. [Firestore offline behaviour](https://firebase.google.com/docs/firestore/manage-data/enable-offline)
 
+## Milestone 11 Hosting and final checks
+
+The root `firebase.json` publishes the Vite build in `taskhub-lite/dist`. Its rewrite serves `index.html` on application routes such as `/board` and `/chat`, so React Router can open those URLs directly. Firebase Hosting serves the app files over HTTPS. Firebase Auth and the database rules enforce workspace access. [Firebase Hosting setup](https://firebase.google.com/docs/hosting/quickstart) · [Hosting rewrites](https://firebase.google.com/docs/hosting/full-config#rewrites)
+
+From the repository root, with `taskhub-lite/.env.local` pointing to `taskhub-lite-v2` and the CLI signed in, run:
+
+```powershell
+npm.cmd --prefix taskhub-lite run lint
+npm.cmd --prefix taskhub-lite run build
+.\taskhub-lite\node_modules\.bin\firebase.cmd deploy --only hosting --project taskhub-lite-v2
+```
+
+Use the [hosted app](https://taskhub-lite-v2.web.app/) for A/B/C acceptance tests. If a Google popup reports `auth/unauthorized-domain`, check **Authentication → Settings → Authorized domains** for `taskhub-lite-v2.web.app`. Local and hosted sign-in sessions are stored separately by the browser. Sign in on the hosted origin when you first open it. [Auth setup and domains](https://firebase.google.com/docs/auth/faq-and-troubleshooting)
+
+| Account | Check on the hosted app |
+| --- | --- |
+| A, workspace admin | Sign in, refresh, create a synthetic task, assign it to B, then edit and delete a test task. Try a status or priority filter. |
+| B, workspace member | Sign in from a separate browser profile. Verify A's changes appear on the board without refreshing. Change the status of B's assigned task. Send a chat reply and check that A receives it. |
+| A and B | Verify online status with one tab per account. Close B's tab and watch A's member list for B's offline status. |
+| C, signed in without a membership record | Verify **Access pending** on `/board` and `/chat`. Keep C out of the Realtime Database `members` allowlist as well. |
+| Signed out | Open `/board` and `/chat` directly. The app should take you to `/login`. |
+
+Use **Rules Playground** or a client SDK session with test account B to confirm that Firestore denies changing B's role, editing a task title as B, and posting a message with A's UID. Repeat the offline queue experiment in the local Vite app. The hosted app uses the memory cache. The test build follows the Milestone 09 feature set after the rollback of Milestone 10. [Test Security Rules](https://firebase.google.com/docs/rules/simulator) · [Firestore offline persistence](https://firebase.google.com/docs/firestore/manage-data/enable-offline)
+
 ## How the files fit together
 
 | Path | Purpose |
