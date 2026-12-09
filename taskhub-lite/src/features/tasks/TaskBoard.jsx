@@ -3,6 +3,7 @@ import TaskEditor from './TaskEditor.jsx'
 import TaskList from './TaskList.jsx'
 import TaskReadError from './TaskReadError.jsx'
 import { loadMembers } from '../../lib/members.js'
+import MemberPresence from '../presence/MemberPresence.jsx'
 import { createTask, deleteTask, liveTaskLimit, priorities, statuses, updateTask, watchTasks } from './taskStore.js'
 
 function describeError(error) {
@@ -92,6 +93,7 @@ export default function TaskBoard({ db, uid, role }) {
 
   return (
     <div className="task-board">
+      <MemberPresence members={members} />
       <div className="task-toolbar">
         <h3>Tasks</h3>
         <div className="task-actions">

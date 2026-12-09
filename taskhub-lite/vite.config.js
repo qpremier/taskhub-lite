@@ -14,6 +14,11 @@ export default defineConfig({
               test: /node_modules[\\/](?:@firebase[\\/](?:firestore|webchannel-wrapper)|re2js)[\\/]/,
               includeDependenciesRecursively: false,
             },
+            {
+              name: 'realtime-database',
+              test: /node_modules[\\/]@firebase[\\/]database[\\/]/,
+              includeDependenciesRecursively: false,
+            },
           ],
         },
       },

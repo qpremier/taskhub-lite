@@ -99,6 +99,23 @@ The existing Milestone 04 rules already cover `messages/{messageId}`. Firestore 
 
 The send form trims the text and saves `text`, `senderId`, and `createdAt` using `addDoc()` and `serverTimestamp()`. Firestore can show the sender's local write in a snapshot before the server acknowledges it. A pending message shows **Sending…** until Firestore resolves the timestamp. The receiving browser gets the message after the write reaches Firestore. [Events for local writes](https://firebase.google.com/docs/firestore/query-data/listen#events_for_local_changes)
 
+## Milestone 08 Realtime Database presence
+
+Use the default **Realtime Database** in the same Firebase project as Auth and Firestore. The exact database URL belongs in `VITE_FIREBASE_DATABASE_URL` in `.env.local`. Restart Vite after changing the URL. If a database still needs to be created in a new project, select **Start in locked mode**. [Realtime Database setup](https://firebase.google.com/docs/database/web/start)
+
+Use [database.rules.json](../database.rules.json) in **Realtime Database → Rules**. You can deploy it from the repository root with `firebase deploy --only database --project taskhub-lite-v2`. The rules let allowlisted members read `presence`, and each member can write only `presence/<their own UID>`. Browsers can't edit the allowlist. [Realtime Database Security Rules](https://firebase.google.com/docs/database/security)
+
+1. Copy your two test UIDs from **Authentication → Users**. In **Realtime Database → Data**, add a top-level `members` object with each exact UID set to the boolean `true`. Use the same IDs as the Firestore `users` documents. Keep test account C out of `members`.
+2. Sign in as A and B in separate browser profiles with one tab per account. Open Workspace or Team chat and look under **Member presence**. Try navigating between the two screens. Each user's status should stay online.
+3. Close B's tab without signing out. Keep A open and watch B change to **Offline** with a last-seen time after Firebase detects the lost connection. Reopen B and also try **Sign out** to compare a deliberate logout with a disconnect.
+4. In the Realtime Database Rules Playground, simulate B writing `presence/<UID_A>` and C reading `/presence`. Both should be denied. Use the Firebase Console to manage the allowlist. To revoke a member, remove their Firestore membership and Realtime Database allowlist entry, then clear their old presence record if necessary.
+
+`PresenceProvider.jsx` starts after Firebase Auth and the Firestore membership check approve the user. It sits above the routes, so navigating between Workspace and Team chat keeps the same presence session. The display combines the Firestore member directory with the Realtime Database status map.
+
+`presenceStore.js` listens to `/.info/connected`, which tells this browser whether it is connected to Realtime Database. It first registers `onDisconnect()` to write `online: false` and a server timestamp. After Firebase acknowledges that instruction, the app writes `online: true`. Registering the offline write first covers a connection loss just after the online write. `onValue()` listens to `/presence` so other browsers see that change without a refresh. The logout button tries to write offline before signing out and gives the write a short timeout so a lost connection can't block sign-out. [Connection state and onDisconnect](https://firebase.google.com/docs/database/web/offline-capabilities)
+
+This milestone tracks one browser tab per account. With two tabs for the same account, closing one can write offline while the other is still connected.
+
 ## How the files fit together
 
 | Path | Purpose |
@@ -112,7 +129,8 @@ The send form trims the text and saves `text`, `senderId`, and `createdAt` using
 | `src/features/tasks/` | Contains the task board, admin editor, and Firestore reads and writes. |
 | `src/features/chat/` | Contains the message history, send form, and chat listener. |
 | `src/lib/members.js` | Loads the directory used to display members' names on the board and in chat. |
-| `src/features/presence/` | Reserved for presence logic. |
+| `src/features/presence/` | Maintains the Realtime Database presence session and displays member status. |
+| `database.rules.json` | Controls reads and writes for Realtime Database presence. |
 | `.env.example`, `.env.local`, `.gitignore` | The reusable settings template, your local copy, and the rule that keeps your local copy out of Git. |
 | `package.json` and `package-lock.json` | Describe the dependencies and record the exact versions resolved by npm. The `firebase` SDK runs in the app, `react-router-dom` supports later navigation, and `firebase-tools` runs in the terminal. |
 

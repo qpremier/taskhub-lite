@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { loadMembers } from '../../lib/members.js'
+import MemberPresence from '../presence/MemberPresence.jsx'
 import { maxMessageLength, messageLimit, sendMessage, watchMessages } from './chatStore.js'
 
 const timestampFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
@@ -76,6 +77,7 @@ export default function TeamChat({ db, uid, displayName }) {
 
   return (
     <div className="team-chat">
+      <MemberPresence members={members} />
       {readError && (
         <div role="alert">
           <p>Could not load chat{readError.code ? ` (${readError.code})` : ''}.</p>

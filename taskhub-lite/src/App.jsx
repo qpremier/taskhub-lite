@@ -3,6 +3,8 @@ import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router-dom'
 import { signOut } from 'firebase/auth'
 import AuthProvider from './auth/AuthProvider.jsx'
 import { useAuth } from './auth/useAuth.js'
+import PresenceProvider from './features/presence/PresenceProvider.jsx'
+import { usePresence } from './features/presence/usePresence.js'
 import AuthForm from './pages/AuthForm.jsx'
 import Board from './pages/Board.jsx'
 import Chat from './pages/Chat.jsx'
@@ -10,17 +12,26 @@ import Setup from './pages/Setup.jsx'
 
 function SignOutButton() {
   const { auth, user } = useAuth()
+  const { markOffline, resume } = usePresence()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [presenceWarning, setPresenceWarning] = useState(false)
 
-  if (!user) return null
+  if (!user) return presenceWarning && <p role="status">Signed out. The offline status could not be confirmed.</p>
 
   async function handleSignOut() {
     setBusy(true)
     setError('')
+    setPresenceWarning(false)
     try {
+      try {
+        await markOffline()
+      } catch {
+        setPresenceWarning(true)
+      }
       await signOut(auth)
     } catch {
+      resume()
       setError('Sign-out failed. Please try again.')
     } finally {
       setBusy(false)
@@ -62,20 +73,22 @@ function App() {
       {client && (
         <BrowserRouter>
           <AuthProvider client={client}>
-            <nav aria-label="Main navigation">
-              <Link to="/board">Workspace</Link>
-              <Link to="/chat">Team chat</Link>
-              <Link to="/setup">Firebase setup</Link>
-              <SignOutButton />
-            </nav>
-            <Routes>
-              <Route path="/login" element={<AuthForm key="login" />} />
-              <Route path="/register" element={<AuthForm key="register" register />} />
-              <Route path="/board" element={<Board db={client.db} />} />
-              <Route path="/chat" element={<Chat db={client.db} />} />
-              <Route path="/setup" element={<Setup client={client} />} />
-              <Route path="*" element={<Navigate to="/board" replace />} />
-            </Routes>
+            <PresenceProvider database={client.rtdb}>
+              <nav aria-label="Main navigation">
+                <Link to="/board">Workspace</Link>
+                <Link to="/chat">Team chat</Link>
+                <Link to="/setup">Firebase setup</Link>
+                <SignOutButton />
+              </nav>
+              <Routes>
+                <Route path="/login" element={<AuthForm key="login" />} />
+                <Route path="/register" element={<AuthForm key="register" register />} />
+                <Route path="/board" element={<Board db={client.db} />} />
+                <Route path="/chat" element={<Chat db={client.db} />} />
+                <Route path="/setup" element={<Setup client={client} />} />
+                <Route path="*" element={<Navigate to="/board" replace />} />
+              </Routes>
+            </PresenceProvider>
           </AuthProvider>
         </BrowserRouter>
       )}

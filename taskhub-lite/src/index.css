@@ -234,6 +234,39 @@ main:has(.task-board) {
   padding-top: 1rem;
 }
 
+.member-presence {
+  margin-bottom: 1rem;
+}
+
+.member-presence h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.member-presence ul {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.member-presence li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.65rem;
+  font-size: 0.875rem;
+}
+
+.presence-online {
+  color: #14633c;
+  font-weight: 600;
+}
+
+.presence-offline {
+  color: #52647b;
+}
+
 .chat-history {
   max-height: min(28rem, 48vh);
   min-height: 6rem;
