@@ -13,7 +13,7 @@ function describeError(error) {
   return error.code ? `Firestore returned ${error.code}.` : 'Please try again.'
 }
 
-export default function TaskBoard({ db, uid, role }) {
+export default function TaskBoard({ db, uid, role, readOnly = false }) {
   const [members, setMembers] = useState(null)
   const [directoryError, setDirectoryError] = useState(null)
   const [directoryRetry, setDirectoryRetry] = useState(0)
@@ -24,13 +24,14 @@ export default function TaskBoard({ db, uid, role }) {
   const [writeError, setWriteError] = useState('')
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
+  const [pendingStatuses, setPendingStatuses] = useState(0)
   const [editor, setEditor] = useState(null)
-  const admin = role === 'admin'
+  const admin = !readOnly && role === 'admin'
   const live = subscription?.filters === filters ? subscription : null
 
   useEffect(() => {
     let active = true
-    loadMembers(db).then(
+    loadMembers(db, { allowCache: true }).then(
       (data) => { if (active) setMembers(data) },
       (error) => { if (active) setDirectoryError(error) },
     )
@@ -79,8 +80,16 @@ export default function TaskBoard({ db, uid, role }) {
   }
 
   function changeStatus(task, status) {
-    if (busy || (!admin && task.assignedTo !== uid) || !statuses.some(option => option.value === status)) return
-    void commit(() => updateTask(db, task.id, { status }), 'Task status updated.')
+    if (readOnly || busy || (!admin && task.assignedTo !== uid) || !statuses.some(option => option.value === status)) return
+
+    setWriteError('')
+    setNotice('')
+    setPendingStatuses(count => count + 1)
+    // The listener renders the local update while this promise waits for the server.
+    void updateTask(db, task.id, { status })
+      .then(() => setNotice('Task status synced.'))
+      .catch(error => setWriteError(`Could not sync the status change. ${describeError(error)}`))
+      .finally(() => setPendingStatuses(count => count - 1))
   }
 
   function removeTask(task) {
@@ -93,16 +102,18 @@ export default function TaskBoard({ db, uid, role }) {
 
   return (
     <div className="task-board">
-      <MemberPresence members={members} />
+      {!readOnly && <MemberPresence members={members} />}
       <div className="task-toolbar">
         <h3>Tasks</h3>
         <div className="task-actions">
           <button type="button" className={view === 'board' ? undefined : 'secondary-button'}
             aria-pressed={view === 'board'} disabled={busy || !!editor}
             onClick={() => { if (view !== 'board') changeView('board') }}>Live board</button>
-          <button type="button" className={view === 'list' ? undefined : 'secondary-button'}
-            aria-pressed={view === 'list'} disabled={busy || !!editor}
-            onClick={() => { if (view !== 'list') changeView('list') }}>Task list</button>
+          {!readOnly && (
+            <button type="button" className={view === 'list' ? undefined : 'secondary-button'}
+              aria-pressed={view === 'list'} disabled={busy || !!editor}
+              onClick={() => { if (view !== 'list') changeView('list') }}>Task list</button>
+          )}
           {view === 'board' && admin && members && !editor && (
             <button type="button" disabled={busy} onClick={() => setEditor({})}>Add task</button>
           )}
@@ -131,6 +142,7 @@ export default function TaskBoard({ db, uid, role }) {
       {!members && !directoryError && <p role="status">Loading workspace members…</p>}
       {writeError && <p role="alert">{writeError}</p>}
       {(busy || notice) && <p role="status">{busy ? 'Saving to Firestore…' : notice}</p>}
+      {(live?.hasPendingWrites || pendingStatuses > 0) && <p role="status">Changes pending sync.</p>}
       {admin && members && editor && (
         <TaskEditor
           key={editor.task?.id || 'new'}
@@ -147,11 +159,11 @@ export default function TaskBoard({ db, uid, role }) {
         setSubscription(null)
         setListenerRetry(version => version + 1)
       }}>Could not listen for task changes.</TaskReadError>}
-      {view === 'board' && live?.fromCache && <p role="status">Showing cached results while waiting for Firestore.</p>}
+      {view === 'board' && live?.fromCache && <p role="status">Showing cached tasks while waiting for Firestore.</p>}
       {view === 'board' && live?.tasks?.length === liveTaskLimit && (
         <p>Showing the {liveTaskLimit} most recently updated matching tasks. Open Task list to see more.</p>
       )}
-      {view === 'board' && live?.tasks && members && (
+      {view === 'board' && live?.tasks && (
         <div className="task-columns">
           {statuses.map(({ value, label }) => {
             const tasks = live.tasks.filter(task => task.status === value)
@@ -163,8 +175,9 @@ export default function TaskBoard({ db, uid, role }) {
                   <article key={task.id} className="task-card">
                     <h5>{task.title}</h5>
                     {task.description && <p className="task-description">{task.description}</p>}
-                    <p className="task-meta">{members.get(task.assignedTo) || 'Former member'} · {task.priority} priority</p>
-                    {(admin || task.assignedTo === uid) && (
+                    <p className="task-meta">{members?.get(task.assignedTo) || 'Assignee unavailable'} · {task.priority} priority</p>
+                    {task.pending && <p className="task-meta">Pending sync</p>}
+                    {!readOnly && (admin || task.assignedTo === uid) && (
                       <label className="task-status">
                         Status
                         <select aria-label={`Status for ${task.title}`} value={task.status} disabled={busy}

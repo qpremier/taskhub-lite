@@ -30,7 +30,15 @@ function readTasks(snapshot) {
 
 export function watchTasks(db, filters, onTasks, onError) {
   return onSnapshot(taskQuery(db, filters, liveTaskLimit), { includeMetadataChanges: true }, snapshot => {
-    onTasks({ tasks: readTasks(snapshot), fromCache: snapshot.metadata.fromCache })
+    onTasks({
+      tasks: snapshot.docs.map(document => ({
+        ...document.data(),
+        id: document.id,
+        pending: document.metadata.hasPendingWrites,
+      })),
+      fromCache: snapshot.metadata.fromCache,
+      hasPendingWrites: snapshot.metadata.hasPendingWrites,
+    })
   }, onError)
 }
 

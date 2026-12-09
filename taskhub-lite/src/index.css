@@ -104,6 +104,26 @@ main:has(.task-board) {
   max-width: 72rem;
 }
 
+.firestore-lab {
+  margin-bottom: 1rem;
+  padding: 0.75rem 1rem;
+  background: white;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.5rem;
+}
+
+.firestore-lab summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.firestore-trust {
+  display: flex;
+  gap: 0.5rem;
+  align-items: baseline;
+  margin-top: 0.65rem;
+}
+
 .task-board {
   border-top: 1px solid #cbd5e1;
   padding-top: 1rem;

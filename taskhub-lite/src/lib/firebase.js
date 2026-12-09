@@ -1,7 +1,8 @@
 import { initializeApp } from 'firebase/app'
 import { getAuth } from 'firebase/auth'
 import { getDatabase } from 'firebase/database'
-import { getFirestore } from 'firebase/firestore'
+import { disableNetwork, initializeFirestore, memoryLocalCache, persistentLocalCache, persistentSingleTabManager } from 'firebase/firestore'
+import { readLabSettings } from '../features/offline/firestoreLabSettings.js'
 
 const env = import.meta.env
 const requiredConfig = {
@@ -28,5 +29,11 @@ export const app = initializeApp({
 })
 
 export const auth = getAuth(app)
-export const db = getFirestore(app)
+export const firestoreLab = readLabSettings()
+export const db = initializeFirestore(app, {
+  localCache: import.meta.env.DEV && firestoreLab.persistent
+    ? persistentLocalCache({ tabManager: persistentSingleTabManager() })
+    : memoryLocalCache(),
+})
+export const firestoreReady = import.meta.env.DEV && firestoreLab.offline ? disableNetwork(db) : Promise.resolve()
 export const rtdb = app.options.databaseURL ? getDatabase(app) : null

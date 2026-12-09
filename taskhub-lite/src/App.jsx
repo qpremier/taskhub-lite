@@ -52,10 +52,12 @@ function App() {
 
   useEffect(() => {
     let active = true
-    import('./lib/firebase.js').then(
-      (firebase) => { if (active) setClient(firebase) },
-      (error) => { if (active) setSetupError(error.message || 'Firebase could not start.') },
-    )
+    import('./lib/firebase.js').then(async firebase => {
+      await firebase.firestoreReady
+      if (active) setClient(firebase)
+    }).catch(error => {
+      if (active) setSetupError(error.message || 'Firebase could not start.')
+    })
     return () => { active = false }
   }, [])
 

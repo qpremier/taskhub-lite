@@ -116,6 +116,28 @@ Use [database.rules.json](../database.rules.json) in **Realtime Database → Rul
 
 This milestone tracks one browser tab per account. With two tabs for the same account, closing one can write offline while the other is still connected.
 
+## Milestone 09 Offline data and synchronisation
+
+Use the local Vite app with your existing Firebase project. The offline lab is on `/board` and controls only this tab's Firestore connection. Firebase Auth, the app's web server, and Realtime Database presence use their own connections.
+
+### Queue a write with the memory cache
+
+1. Open the live board as admin A and member B in separate browser profiles. Have A assign a test task to B. Leave both boards on **All statuses** so the card stays visible when it moves.
+2. In B's browser, open **Firestore offline lab** and click **Go offline (Firestore)**. The board should say **Showing cached tasks**. Move B's assigned task to another status. It should move immediately in B's browser and show **Pending sync**. A still sees the old status.
+3. Click **Reconnect Firestore** in B's browser. Wait for the pending indicator to clear and check that A sees the new status without refreshing. If Firestore rejects the queued write, B sees the error and the listener restores the server's version of the task. Reconnect and let pending writes finish before reloading the memory-cache tab.
+
+### Compare a reload with each cache
+
+1. After every write has synced, enable **Keep Firestore paused on reload for the cache test** on B's **Memory cache** tab. Pause Firestore and reload. The tab keeps the network paused, and the in-memory task data is gone. Click **Reconnect Firestore** to load the board again. With this checkbox off, reloading re-enables Firestore.
+2. In the dedicated test profile, check the trusted-profile box, then click **Use persistent cache and reload** while Firestore is connected. Wait for tasks and member names to load. Pause Firestore, reload, and compare. Cached tasks should appear in a **read-only** preview. Reconnect to verify membership and regain editing.
+3. After testing, reconnect and click **Use memory cache and reload**. Firestore's IndexedDB data can remain on the device after sign-out or after switching modes. Clear the dedicated test profile's site data if you want to remove it, after any pending writes have synced. [Firestore offline persistence](https://firebase.google.com/docs/firestore/manage-data/enable-offline)
+
+### Follow a change through the app
+
+- `firebase.js` selects the cache during initialization. The published build uses memory. The Vite development lab can opt into `persistentLocalCache()` with `persistentSingleTabManager()`. The test settings live in `sessionStorage` so they survive a reload of that tab. `disableNetwork()` and `enableNetwork()` pause and restore Firestore. [Firestore network and cache APIs](https://firebase.google.com/docs/reference/js/firestore)
+- `taskStore.js` reads `fromCache` and `hasPendingWrites` from Firestore snapshots. `TaskBoard.jsx` lets the listener display the local change immediately and attaches an error handler to the write promise. The promise waits for Firestore to answer. When the backend acknowledges the write, the snapshot metadata updates and the pending indicator clears. [Firestore listeners and local writes](https://firebase.google.com/docs/firestore/query-data/listen#events_for_local_changes)
+- `AuthProvider.jsx` keeps an already-verified session open when Firestore switches to cache. A fresh page load waits for server verification unless you opted into the read-only cache preview in the development lab. The server evaluates Security Rules when a queued write reaches it. When two accepted writes change the same field, the last write wins. [Firestore offline behaviour](https://firebase.google.com/docs/firestore/manage-data/enable-offline)
+
 ## How the files fit together
 
 | Path | Purpose |

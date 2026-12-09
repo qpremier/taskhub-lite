@@ -1,11 +1,12 @@
 import { Navigate } from 'react-router-dom'
 import { useAuth } from './useAuth.js'
 
-export default function WorkspaceGate({ title, children }) {
+export default function WorkspaceGate({ title, allowCachedPreview = false, children }) {
   const { user, status, profile, errorCode } = useAuth()
 
   if (status === 'loading-auth') return <p role="status">Checking your session…</p>
   if (!user) return <Navigate to="/login" replace />
+  const cachedPreview = status === 'cached-preview'
 
   return (
     <section aria-labelledby="workspace-title">
@@ -21,10 +22,13 @@ export default function WorkspaceGate({ title, children }) {
           )}
         </div>
       )}
-      {status === 'approved' && (
+      {cachedPreview && <p role="status">
+        {allowCachedPreview ? 'Read-only cached workspace. Reconnect to verify membership and make changes.' : 'Reconnect Firestore to verify membership.'}
+      </p>}
+      {(status === 'approved' || (cachedPreview && allowCachedPreview)) && (
         <>
-          <p>Workspace access granted to <strong>{profile.displayName || user.email || user.uid}</strong> ({profile.role}).</p>
-          {children({ user, profile })}
+          {!cachedPreview && <p>Workspace access granted to <strong>{profile.displayName || user.email || user.uid}</strong> ({profile.role}).</p>}
+          {children({ user, profile, readOnly: cachedPreview })}
         </>
       )}
     </section>

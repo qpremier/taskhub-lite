@@ -1,15 +1,24 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { onAuthStateChanged } from 'firebase/auth'
 import { doc, onSnapshot } from 'firebase/firestore'
 import { AuthContext } from './useAuth.js'
 
 export default function AuthProvider({ client, children }) {
   const { auth, db } = client
+  const allowCachedPreview = import.meta.env.DEV && client.firestoreLab?.persistent
   const [session, setSession] = useState({ user: null, status: 'loading-auth' })
+  const membershipSource = useRef(null)
 
   useEffect(() => {
+    const sameSource = membershipSource.current?.auth === auth && membershipSource.current?.db === db
+    membershipSource.current = { auth, db }
     let stopMembership = () => {}
+    let watchedUid
     const stopAuth = onAuthStateChanged(auth, (user) => {
+      const uid = user?.uid ?? null
+      // The same signed-in account can keep its membership listener and approval.
+      if (uid === watchedUid) return
+      watchedUid = uid
       stopMembership()
       stopMembership = () => {}
 
@@ -18,13 +27,22 @@ export default function AuthProvider({ client, children }) {
         return
       }
 
-      setSession({ user, status: 'loading-membership' })
+      setSession(previous => sameSource && previous.user?.uid === uid && previous.status === 'approved'
+        ? { ...previous, user }
+        : { user, status: 'loading-membership' })
       stopMembership = onSnapshot(
         doc(db, 'users', user.uid),
         { includeMetadataChanges: true },
         (snapshot) => {
-          if (snapshot.metadata.fromCache) {
-            setSession({ user, status: 'loading-membership' })
+          if (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites) {
+            setSession(previous => {
+              if (previous.user !== user || previous.status !== 'loading-membership') return previous
+              if (!allowCachedPreview || snapshot.metadata.hasPendingWrites || !snapshot.exists()) return previous
+              const profile = snapshot.data()
+              return profile.role === 'admin' || profile.role === 'member'
+                ? { user, status: 'cached-preview', profile }
+                : previous
+            })
             return
           }
 
@@ -48,7 +66,7 @@ export default function AuthProvider({ client, children }) {
       stopAuth()
       stopMembership()
     }
-  }, [auth, db])
+  }, [auth, db, allowCachedPreview])
 
   return <AuthContext.Provider value={{ auth, ...session }}>{children}</AuthContext.Provider>
 }
