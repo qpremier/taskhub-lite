@@ -63,3 +63,39 @@ button:disabled {
   opacity: 0.7;
   cursor: wait;
 }
+
+nav {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+  margin-bottom: 1rem;
+}
+
+a {
+  color: #174ca2;
+}
+
+form {
+  display: grid;
+  gap: 0.5rem;
+  margin: 1rem 0;
+  max-width: 24rem;
+}
+
+form button {
+  justify-self: start;
+  margin-top: 0.5rem;
+}
+
+input {
+  min-width: 0;
+  padding: 0.55em 0.7em;
+  font: inherit;
+  border: 1px solid #64748b;
+  border-radius: 0.4rem;
+}
+
+[role='alert'] {
+  color: #9b2525;
+}

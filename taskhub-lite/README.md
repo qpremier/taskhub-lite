@@ -1,6 +1,6 @@
 # TaskHub Lite
 
-Day 1, Milestone 01 of the [Firebase workbook](../TaskHub_Lite_Firebase_Workbook.docx) sets up a React and JavaScript app with one shared Firebase app, Authentication client, and Cloud Firestore client.
+This React and JavaScript app follows the [Firebase workbook](../TaskHub_Lite_Firebase_Workbook.docx). Milestone 01 initializes the Firebase clients. Milestone 02 adds sign-in and the workspace access gate.
 
 ## 1. Set up your Firebase project
 
@@ -31,20 +31,42 @@ npm.cmd run dev
 
 Open the local URL Vite prints. Stop and restart Vite after editing `.env.local` so it reloads the settings.
 
-1. Confirm the page shows **Auth and Firestore initialized** with the project ID you expect. This verifies the browser created the two SDK clients.
+1. Open **Firebase setup** (`/setup`). Confirm the page shows **Auth and Firestore initialized** with the project ID you expect. This verifies the browser created the two SDK clients.
 2. Under **Firestore Database → Rules**, confirm the default rules deny client reads and writes (`allow read, write: if false`).
 3. In the app, click **Check Firestore access**. It asks the server for one document at `milestoneChecks/setup` while signed out. You do not need to create that document. The expected result is `permission-denied`. The check sends a read only and verifies denial for that specific path. [Firestore production-mode rules](https://firebase.google.com/docs/firestore/quickstart)
 
 `npm.cmd run build` builds the frontend, and `npm.cmd run lint` checks the JavaScript and React code. `npx.cmd firebase --version` checks the locally installed Firebase CLI. Firebase CLI login is used later for deployment.
+
+## Milestone 02 Firebase Console setup
+
+Use the same Firebase project you created in Milestone 01. Your Google account signs you into the Firebase Console as a developer. The test accounts you create through TaskHub Lite appear under **Authentication → Users** in that project.
+
+1. Open **Authentication** in the Firebase Console and click **Get started** if prompted. Under **Sign-in method**, enable **Email/Password** and save. The Email link option can stay off. [Firebase email and password setup](https://firebase.google.com/docs/auth/web/password-auth)
+2. Under **Sign-in method**, enable **Google** and save. Choose a project support email if the console asks for one. [Firebase Google sign-in setup](https://firebase.google.com/docs/auth/web/google-signin)
+3. Under **Authentication → Settings → Authorized domains**, add `localhost` if it is missing. Open the Vite URL using the `localhost` hostname and the port it prints. Enter the hostname by itself in the console. [Firebase authorized domains](https://firebase.google.com/docs/auth/faq-and-troubleshooting)
+
+### Test the sign-in flow
+
+1. Open `/register` and create test account A with an email and password. Repeat with account B in a separate browser profile. Check **Authentication → Users** for the two user IDs (UIDs). Use these in Milestone 03.
+2. Refresh `/board` and confirm you are still signed in. Then click **Sign out** and open `/board` again. It should send you to `/login`. Sign back in with the same test account.
+3. Try **Continue with Google** using a separate test Google account. The first Google sign-in for that account creates its Firebase Auth record. [Firebase Google sign-in behavior](https://firebase.google.com/docs/auth/web/google-signin)
+4. Expect **Workspace access could not be verified (permission-denied)** after signing in while Firestore still uses the Milestone 01 production rules. Keep those rules in place until Milestone 04. After the new rules allow users to read their own membership document, a successful lookup with no `users/{uid}` document shows **Access pending**. A profile with an approved role grants access. [Firestore production rules](https://firebase.google.com/docs/firestore/quickstart)
+
+### Follow the code
+
+1. `AuthForm.jsx` calls the appropriate Firebase SDK function for email registration, email sign-in, or a Google popup. Registration signs the new user in and Firebase assigns a UID. Firebase's default web persistence restores the session on refresh when the browser supports local persistence. [Firebase Authentication persistence](https://firebase.google.com/docs/auth/web/auth-state-persistence)
+2. `AuthProvider.jsx` uses `onAuthStateChanged()` to learn when Firebase has restored a session or a user signs in or out. For a signed-in user, it starts a Firestore `onSnapshot()` listener on that user's `users/{uid}` document. It waits for a server snapshot before granting app access and stops the previous listener on sign-out or account changes. [Firebase Auth setup](https://firebase.google.com/docs/auth/web/start) · [Firestore listeners](https://firebase.google.com/docs/firestore/query-data/listen)
+3. `Board.jsx` uses those results to show the right screen. Authentication tells us **who signed in**. The membership document tells us **whether they belong to this workspace**. Firestore Security Rules enforce access on the server.
 
 ## How the files fit together
 
 | Path | Purpose |
 | --- | --- |
 | `src/main.jsx` | Mounts React into `index.html`. |
-| `src/App.jsx` | Shows the SDK initialization result and runs the optional Firestore access check. |
+| `src/App.jsx` | Loads Firebase, defines the routes, and provides sign-out. |
 | `src/lib/firebase.js` | Reads and validates the settings, calls `initializeApp()`, then exports `app`, `auth`, and `db` for the rest of the app to share. |
-| `src/auth/` and `src/pages/` | Reserved for the auth provider and pages such as Login, Register, Board, and Chat. |
+| `src/auth/AuthProvider.jsx` | Tracks the Firebase Auth session and listens for changes to the signed-in user's membership. |
+| `src/pages/` | Contains the sign-in forms, workspace gate, and the original Firebase setup check. |
 | `src/features/tasks/` and `src/features/presence/` | Reserved for task and presence logic. |
 | `.env.example`, `.env.local`, `.gitignore` | The reusable settings template, your local copy, and the rule that keeps your local copy out of Git. |
 | `package.json` and `package-lock.json` | Describe the dependencies and record the exact versions resolved by npm. The `firebase` SDK runs in the app, `react-router-dom` supports later navigation, and `firebase-tools` runs in the terminal. |
@@ -53,4 +75,4 @@ The `.jsx` files are JavaScript files that include React's HTML-like markup. The
 
 ## Where realtime comes in
 
-The setup button uses `getDocFromServer()` to make a one-time request. Later, the board will use Firestore's `onSnapshot()` to receive the current task data and subsequent changes. Two browser sessions can then see the same task move without refreshing. For online presence, the workbook uses the separate Firebase Realtime Database service and its `onDisconnect()` feature. Both will reuse the same Firebase app configuration. [Firestore listeners](https://firebase.google.com/docs/firestore/query-data/listen) · [Realtime Database presence](https://firebase.google.com/docs/database/web/offline-capabilities)
+The setup button uses `getDocFromServer()` for a one-time request. The membership gate uses `onSnapshot()` to receive the current membership and future changes. After the rules are in place, an admin can approve a waiting user and that user's screen will update without a refresh. The board will later use the same listener pattern for changes to tasks. For online presence, the workbook uses the separate Firebase Realtime Database service and its `onDisconnect()` feature. [Firestore listeners](https://firebase.google.com/docs/firestore/query-data/listen) · [Realtime Database presence](https://firebase.google.com/docs/database/web/offline-capabilities)
