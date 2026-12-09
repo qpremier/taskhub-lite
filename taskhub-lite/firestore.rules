@@ -1,0 +1,79 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function memberPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function member() {
+      return signedIn() && exists(memberPath(request.auth.uid));
+    }
+
+    function admin() {
+      return member() && get(memberPath(request.auth.uid)).data.role == 'admin';
+    }
+
+    function validTask(t) {
+      let fields = [
+        'title', 'description', 'status', 'priority',
+        'assignedTo', 'createdBy', 'createdAt', 'updatedAt'
+      ];
+
+      return t.keys().hasAll(fields) && t.keys().hasOnly(fields)
+        && t.title is string && t.title.size() > 0 && t.title.size() <= 120
+        && t.description is string && t.description.size() <= 1000
+        && t.status in ['todo', 'in_progress', 'done']
+        && t.priority in ['low', 'medium', 'high']
+        && t.assignedTo is string && exists(memberPath(t.assignedTo))
+        && t.createdBy is string && t.createdAt is timestamp
+        && t.updatedAt == request.time;
+    }
+
+    match /users/{uid} {
+      allow get: if signedIn() && (request.auth.uid == uid || member());
+      allow list: if member();
+      allow create, update, delete: if false;
+    }
+
+    match /tasks/{taskId} {
+      allow read: if member();
+
+      allow create: if admin() && validTask(request.resource.data)
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+
+      allow update: if member() && validTask(request.resource.data)
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.createdAt == resource.data.createdAt
+        && (admin() || (
+          resource.data.assignedTo == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['status', 'updatedAt'])
+        ));
+
+      allow delete: if admin();
+    }
+
+    match /messages/{messageId} {
+      allow read: if member();
+
+      allow create: if member() && validMessage(request.resource.data);
+
+      allow update, delete: if false;
+
+      function validMessage(message) {
+        let fields = ['text', 'senderId', 'createdAt'];
+
+        return message.keys().hasAll(fields) && message.keys().hasOnly(fields)
+          && message.text is string && message.text.size() > 0 && message.text.size() <= 1000
+          && message.senderId == request.auth.uid
+          && message.createdAt == request.time;
+      }
+    }
+  }
+}
